@@ -75,3 +75,25 @@ class TestSignPortal(SignOcaCommon, HttpCase):
             val = self.request.signer_ids.get_info()["items"][key].copy()
             val["value"] = "My Name"
             data[key] = val
+
+    def test_portal_download_only_own_requests(self):
+        self.env["res.users"].with_context(no_reset_password=True).create(
+            {
+                "name": "Signer User",
+                "login": "signer-portal",
+                "password": "signer-portal",
+                "partner_id": self.signer.id,
+                "group_ids": [(6, 0, [self.env.ref("base.group_portal").id])],
+            }
+        )
+        url = f"/my/sign/{self.request.id}/download"
+        # a portal user who is no signer of the request
+        self.authenticate("portal", "portal")
+        response = self.url_open(url)
+        self.assertEqual(response.status_code, 404)
+        self.assertNotIn(b"%PDF", response.content)
+        # the signer
+        self.authenticate("signer-portal", "signer-portal")
+        response = self.url_open(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, base64.b64decode(self.data))

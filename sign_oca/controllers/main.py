@@ -216,9 +216,23 @@ class PortalSign(CustomerPortal):
         ["/my/sign/<int:request_id>/download"], type="http", auth="user", website=True
     )
     def portal_download_signed(self, request_id, **kw):
-        sign_request = request.env["sign.oca.request"].sudo().browse(request_id)
-        if not sign_request.exists():
+        # only the requests that /my/sign_requests lists for this user
+        signer = (
+            request.env["sign.oca.request.signer"]
+            .sudo()
+            .search(
+                Domain.AND(
+                    [
+                        self.get_sign_requests_domain(request),
+                        [("request_id", "=", request_id)],
+                    ]
+                ),
+                limit=1,
+            )
+        )
+        if not signer:
             return request.not_found()
+        sign_request = signer.request_id
         # find the signed document attachment
         attachment = (
             request.env["ir.attachment"]
